@@ -56,8 +56,8 @@ select
 p.product_name,
 p.product_id,
 sum(o.quantity) as quantity_sold , 
-count(distinct r.return_id) as quantity_returned,
-round(COUNT(DISTINCT r.return_id) * 100.0 / nullif(COUNT(DISTINCT o.order_id),0),3) as return_rate_percentage
+count(distinct r.return_id) as returned_orders,
+round(COUNT(DISTINCT r.return_id) * 100.0 / nullif(COUNT(DISTINCT o.order_id),0),3) as product_order_return_rate_percentage
 from products p
 join order_items o on p.product_id = o.product_id
 left join returns r on p.product_id = r.product_id 
@@ -128,7 +128,7 @@ select m.campaign_name, count(o.order_id) as total_conversions from marketing_ca
 
 -- Q24: Identify marketing campaigns with the highest acquisition cost
 
-select m.campaign_name, max(m.campaign_cost) as Total_campaign_cost, count(o.order_id) as total_conversions, round(max(m.campaign_cost) / nullif(count(o.order_id),0),2) as cpa from marketing_campaigns m join orders o on m.campaign_id = o.campaign_id where o.order_status = 'Delivered' group by m.campaign_name order by cpa desc
+select m.campaign_name, max(m.campaign_cost) as Total_campaign_cost, count(o.order_id) as total_delivered_orders, round(max(m.campaign_cost) / nullif(count(o.order_id),0),2) as cost_per_delivered_order from marketing_campaigns m join orders o on m.campaign_id = o.campaign_id where o.order_status = 'Delivered' group by m.campaign_name order by cpa desc
 
 -- Q25: Analyse how different discount levels affect sales revenue
 
@@ -191,24 +191,26 @@ select coupon_code, count(order_id) as Total_orders, sum(final_amount) as total_
 
 -- Q35: Analyse monthly customer acquisition trends
 
-WITH first_order AS (
+WITH ranked_orders AS (
     SELECT
         customer_id,
-        MIN(order_date) AS first_order_date
+        order_id,
+        order_date,
+        final_amount,
+        ROW_NUMBER() OVER (
+            PARTITION BY customer_id
+            ORDER BY order_date, order_id
+        ) AS order_rank
     FROM orders
     WHERE order_status = 'Delivered'
-    GROUP BY customer_id
 )
 SELECT
-    DATE_TRUNC('month', f.first_order_date) AS acquisition_month,
-    COUNT(f.customer_id) AS new_customers,
-    SUM(o.final_amount) AS first_order_revenue
-FROM first_order f
-JOIN orders o
-    ON f.customer_id = o.customer_id
-    AND f.first_order_date = o.order_date
-    AND o.order_status = 'Delivered'
-GROUP BY DATE_TRUNC('month', f.first_order_date)
+    DATE_TRUNC('month', order_date) AS acquisition_month,
+    COUNT(customer_id) AS new_customers,
+    SUM(final_amount) AS first_order_revenue
+FROM ranked_orders
+WHERE order_rank = 1
+GROUP BY DATE_TRUNC('month', order_date)
 ORDER BY acquisition_month;
 
 -- Q36: Identify which order value ranges generate the highest profit and profit margin.
@@ -244,6 +246,7 @@ WITH customer_rfm AS (
     FROM customers c
     JOIN orders o
         ON c.customer_id = o.customer_id
+    WHERE o.order_status = 'Delivered'
     GROUP BY c.customer_id
 ),
 
