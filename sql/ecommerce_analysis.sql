@@ -189,11 +189,6 @@ select trim(to_char(order_date, 'Day')) , count(order_id) as total_orders, avg(f
 
 select coupon_code, count(order_id) as Total_orders, sum(final_amount) as total_revenue, round(avg(final_amount),2) as average_order_value, round(avg(discount_percentage),3) as average_discount_per , dense_rank() over(order by sum(final_amount) desc) as Coupon_rank from orders where coupon_code is not null group by coupon_code ORDER BY total_revenue DESC
 
--- Q35: Identify how many new customers the business acquired each month.
-
-select count(distinct c.customer_id) , 
-
-
 -- Q35: Analyse monthly customer acquisition trends
 
 WITH first_order AS (
